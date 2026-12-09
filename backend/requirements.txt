@@ -1,0 +1,16 @@
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+sqlalchemy==2.1.10
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4
+pillow==13.0.0
+numpy
+opencv-python-headless
+open_clip_torch
+transformers
+sentencepiece
+# PyTorch CPU build (smaller, no GPU needed). Install it first with:
+#   venv\Scripts\pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision

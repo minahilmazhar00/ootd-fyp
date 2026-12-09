@@ -1,0 +1,15 @@
+# Python
+backend/venv/
+__pycache__/
+*.pyc
+backend/.env
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+
+# AI model weights (download with scripts/download_model.py)
+backend/models/
