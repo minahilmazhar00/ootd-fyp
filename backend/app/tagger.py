@@ -82,9 +82,8 @@ class Tagger:
                     f"(expected {WEIGHTS_FILE})"
                 )
             log.info("Loading Marqo-FashionSigLIP from %s ...", MODEL_DIR)
-            model, _, preprocess = open_clip.create_model_and_transforms(
-                MODEL_NAME, pretrained=str(WEIGHTS_FILE)
-            )
+            # local-dir loads open_clip_pytorch_model.bin from MODEL_DIR automatically.
+            model, _, preprocess = open_clip.create_model_and_transforms(MODEL_NAME)
             tokenizer = open_clip.get_tokenizer(MODEL_NAME)
             model.eval()
 

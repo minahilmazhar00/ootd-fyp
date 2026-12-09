@@ -11,8 +11,14 @@ import time
 import urllib.request
 from pathlib import Path
 
-REPO = "Marqo/marqo-fashionSigLIP"
-FILES = ["open_clip_config.json", "open_clip_pytorch_model.bin"]
+# (repository, file): the model itself, plus its text tokenizer, which open_clip expects in the same folder.
+FILES = [
+    ("Marqo/marqo-fashionSigLIP", "open_clip_config.json"),
+    ("Marqo/marqo-fashionSigLIP", "open_clip_pytorch_model.bin"),
+    ("timm/ViT-B-16-SigLIP", "tokenizer.json"),
+    ("timm/ViT-B-16-SigLIP", "tokenizer_config.json"),
+    ("timm/ViT-B-16-SigLIP", "special_tokens_map.json"),
+]
 MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "marqo-fashionSigLIP"
 
 
@@ -22,8 +28,8 @@ def remote_size(url: str) -> int:
         return int(resp.headers["Content-Length"])
 
 
-def download(name: str) -> None:
-    url = f"https://huggingface.co/{REPO}/resolve/main/{name}"
+def download(repo: str, name: str) -> None:
+    url = f"https://huggingface.co/{repo}/resolve/main/{name}"
     target = MODEL_DIR / name
     partial = target.with_suffix(target.suffix + ".part")
     total = remote_size(url)
@@ -53,7 +59,7 @@ def download(name: str) -> None:
 
 if __name__ == "__main__":
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    for f in FILES:
-        download(f)
+    for repo, name in FILES:
+        download(repo, name)
     print(f"Model ready in {MODEL_DIR}")
     sys.exit(0)
