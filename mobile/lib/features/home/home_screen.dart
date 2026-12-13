@@ -87,8 +87,14 @@ class _HeroCard extends ConsumerWidget {
     final List<Item> items;
     final String title;
     final String meta;
-    final VoidCallback onTap;
-    if (look != null) {
+    final VoidCallback? onTap;
+    final offline = look == null && closet.hasError && !closet.isLoading;
+    if (offline) {
+      items = [];
+      title = "Can't reach your closet";
+      meta = 'Your OOTD server is offline. Try again, or explore with the demo wardrobe.';
+      onTap = null;
+    } else if (look != null) {
       items = look.items;
       title = planned != null ? "Today's plan: ${look.name}" : 'Wear it again: ${look.name}';
       meta = look.items.map((i) => i.displayName.toLowerCase()).take(3).join(' + ');
@@ -108,10 +114,15 @@ class _HeroCard extends ConsumerWidget {
       radius: 28,
       onTap: onTap,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        closet.isLoading && items.isEmpty
+        items.isEmpty
             ? Container(
                 height: 150,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(color: AppColors.imageWell, borderRadius: BorderRadius.circular(AppRadii.lg)),
+                child: closet.isLoading
+                    ? null
+                    : Icon(offline ? Icons.cloud_off_rounded : Icons.add_a_photo_outlined,
+                        size: 40, color: offline ? AppColors.error : AppColors.cocoa),
               )
             : OutfitStrip(items: items, height: 150),
         Padding(
@@ -122,6 +133,21 @@ class _HeroCard extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(AppSpace.sm, 0, AppSpace.sm, AppSpace.sm),
           child: Text(meta, style: AppText.body.copyWith(fontSize: 15)),
         ),
+        if (offline)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.sm, AppSpace.sm, AppSpace.sm),
+            child: Wrap(spacing: AppSpace.sm, runSpacing: AppSpace.sm, children: [
+              SmallPillButton(
+                label: 'Try again',
+                icon: Icons.refresh_rounded,
+                onTap: () => ref.read(closetProvider.notifier).refresh(),
+              ),
+              SmallPillButton(
+                label: 'Use demo wardrobe',
+                onTap: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(demoMode: true)),
+              ),
+            ]),
+          ),
       ]),
     );
   }

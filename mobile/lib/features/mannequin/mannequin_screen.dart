@@ -24,8 +24,8 @@ class MannequinScreen extends ConsumerStatefulWidget {
 const _placement = <String, (double, double, double)>{
   'layer': (0.30, 0.36, 0.20),
   'one_piece': (0.5, 0.47, 0.44),
-  'bottom': (0.5, 0.63, 0.32),
-  'top': (0.5, 0.33, 0.26),
+  'bottom': (0.5, 0.62, 0.27),
+  'top': (0.5, 0.31, 0.22),
   'jewellery': (0.5, 0.185, 0.09),
   'shoes': (0.5, 0.91, 0.13),
   'bag': (0.80, 0.52, 0.16),
