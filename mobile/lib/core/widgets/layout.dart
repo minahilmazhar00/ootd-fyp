@@ -191,7 +191,13 @@ class SoftCard extends StatelessWidget {
   }
 }
 
-void showToast(BuildContext context, String message, {IconData icon = Icons.check_circle_outline_rounded}) {
+/// [aboveBottomAction]: raise the toast over a screen's pinned bottom button so it never blocks it.
+void showToast(
+  BuildContext context,
+  String message, {
+  IconData icon = Icons.check_circle_outline_rounded,
+  bool aboveBottomAction = false,
+}) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
@@ -201,6 +207,7 @@ void showToast(BuildContext context, String message, {IconData icon = Icons.chec
         Expanded(child: Text(message)),
       ]),
       duration: const Duration(seconds: 2),
+      margin: aboveBottomAction ? const EdgeInsets.fromLTRB(16, 0, 16, 96) : null,
     ));
 }
 

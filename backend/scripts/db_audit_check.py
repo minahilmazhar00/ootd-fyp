@@ -168,10 +168,11 @@ def setup(state_path: Path) -> None:
 
     # ---------------- D. StyleSense ----------------
     own_ids = {i["id"] for i in c.get("/items", headers=a).json()}
-    per_mood, valid, owned, dupes = {}, True, True, False
+    per_mood, messages, valid, owned, dupes = {}, {}, True, True, False
     for mood in ["desi", "chic", "vintage", "modern", "clean_girl", "cutesy"]:
         res = c.get(f"/outfit?mood={mood}&limit=10", headers=a).json()
         per_mood[mood] = [tuple(sorted(i["id"] for i in o["items"].values())) for o in res["outfits"]]
+        messages[mood] = res.get("message")
         for o in res["outfits"]:
             slots = o["items"].keys()
             ids = [i["id"] for i in o["items"].values()]
@@ -180,8 +181,11 @@ def setup(state_path: Path) -> None:
             dupes |= len(ids) != len(set(ids))
         scores = [o["score"] for o in res["outfits"]]
         valid &= scores == sorted(scores, reverse=True)
-    record("S-01", "Outfits for all 6 moods", "each mood returns outfits", f"{ {m: len(v) for m, v in per_mood.items()} }",
-           all(per_mood.values()))
+    # This closet (tee, jeans, dress, sneakers) has no Desi pieces: Desi must explain, not invent a look.
+    record("S-01", "All 6 moods answer", "5 western moods give looks; Desi gives a 'no Desi pieces' message",
+           f"{ {m: len(v) for m, v in per_mood.items()} }, desi message={messages['desi']!r}",
+           all(per_mood[m] for m in per_mood if m != "desi") and per_mood["desi"] == []
+           and "Desi" in (messages["desi"] or ""))
     record("S-02", "Only the user's own items", "every item id is A's", f"all owned={owned}", owned)
     record("S-03", "Valid combinations, ranked", "top+bottom XOR one-piece, scores 0-1, sorted", f"valid={valid}", valid)
     record("S-04", "No duplicate items in an outfit", "no repeats", f"duplicates={dupes}", not dupes)

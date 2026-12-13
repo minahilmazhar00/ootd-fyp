@@ -199,6 +199,14 @@ class Look {
   );
 }
 
+/// StyleSense's answer: the looks, or (when there are none) the server's reason why.
+class LookResults {
+  final List<Look> looks;
+  final String? message;
+
+  const LookResults(this.looks, {this.message});
+}
+
 /// A look the user saved to their lookbook.
 class SavedLook {
   final int id;

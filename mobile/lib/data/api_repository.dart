@@ -55,10 +55,10 @@ class ApiRepository implements WardrobeRepository {
   Future<void> deleteItem(int id) => _send('DELETE', '/items/$id');
 
   @override
-  Future<List<Look>> recommend(String moodKey, {int? anchorId, int limit = 3}) async {
+  Future<LookResults> recommend(String moodKey, {int? anchorId, int limit = 3}) async {
     final query = {'mood': moodKey, 'limit': '$limit', if (anchorId != null) 'anchor_id': '$anchorId'};
     final json = await _send('GET', '/outfit', query: query) as Map<String, dynamic>;
-    return (json['outfits'] as List<dynamic>).map((o) {
+    final looks = (json['outfits'] as List<dynamic>).map((o) {
       final m = o as Map<String, dynamic>;
       return Look(
         items: (m['items'] as Map<String, dynamic>).map((slot, v) => MapEntry(slot, _item(v))),
@@ -69,6 +69,7 @@ class ApiRepository implements WardrobeRepository {
         recommendationId: m['recommendation_id'] as int?,
       );
     }).toList();
+    return LookResults(looks, message: json['message'] as String?);
   }
 
   @override

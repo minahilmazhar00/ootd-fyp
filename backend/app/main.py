@@ -495,7 +495,13 @@ def outfit(
 
     message = None
     if not results:
-        message = "Add at least one top and one bottom, or a dress, to get an outfit."
+        label = stylesense.MOODS[mood]["label"]
+        if not stylesense.can_build_outfit(views):
+            message = "Add at least one top and one bottom, or a dress, to get an outfit."
+        elif anchor_id is not None:
+            message = f"This piece doesn't make a good {label} look with your closet. Try another mood."
+        else:
+            message = f"None of your outfits suit the {label} mood yet. Add some {label} pieces, or try another mood."
     return OutfitResponse(
         mood=mood,
         mood_label=stylesense.MOODS[mood]["label"],

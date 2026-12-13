@@ -8,9 +8,13 @@ Scoring (all values 0-1):
     harmony      = how well two colours go together (neutrals, same tone, analogous, complementary)
     outfit score = 0.60 * mean(main piece scores) + 0.25 * main harmony + 0.15 * mean(accessory scores)
 
-Main pieces are either top + bottom or a one-piece. Layer, shoes, jewellery and bag are then added,
-each picked by 0.7 * item score + 0.3 * harmony with the main piece.
+Main pieces are either top + bottom or a one-piece. Shoes are then added, and a layer, jewellery
+and bag only when they suit the mood; each is picked by 0.7 * item score + 0.3 * harmony with the
+main piece. Main pieces whose mood fit is below MIN_MAIN_FIT are not offered as a look for that mood.
 Every outfit comes with a score breakdown and a plain-language reason (explainability).
+
+The weights below are hand-chosen starting values, not experimentally tuned. They are kept in one
+place so they can be adjusted and evaluated (e.g. against user feedback) later.
 """
 from dataclasses import dataclass, field
 from itertools import product
@@ -82,6 +86,19 @@ MOODS: dict[str, dict] = {
 
 UNLISTED_CATEGORY_FIT = 0.2  # categories a mood doesn't mention still work as a last resort
 
+# How one item's mood fit is made up: its category, its colour, and its colour tone.
+ITEM_WEIGHTS = {"category": 0.55, "colour": 0.30, "tone": 0.15}
+# How an outfit's score is made up: main pieces' mood fit, their colour harmony, and the extras.
+OUTFIT_WEIGHTS = {"main": 0.60, "harmony": 0.25, "extras": 0.15}
+# Choosing an extra (shoes, jewellery...): its own mood fit vs. how well it matches the main colour.
+EXTRA_PICK_WEIGHTS = {"score": 0.7, "harmony": 0.3}
+# Optional extras are only added when their mood fit reaches this.
+OPTIONAL_SLOT_MIN_SCORE = 0.5
+# Main pieces below this mood fit are not called a look for the mood (e.g. t-shirt + jeans for Desi).
+MIN_MAIN_FIT = 0.4
+# Extra slots in the order they are filled, and whether every outfit should have one.
+EXTRA_SLOTS = (("layer", False), ("shoes", True), ("jewellery", False), ("bag", False))
+
 
 @dataclass
 class ItemView:
@@ -128,7 +145,8 @@ def item_score(item: ItemView, mood: dict) -> _Scored:
         tone_fit = 0.6
     else:
         tone_fit = 0.3
-    score = 0.55 * cat_fit + 0.30 * colour_fit + 0.15 * tone_fit
+    score = (ITEM_WEIGHTS["category"] * cat_fit + ITEM_WEIGHTS["colour"] * colour_fit
+             + ITEM_WEIGHTS["tone"] * tone_fit)
     return _Scored(item, score, {"category": cat_fit, "colour": colour_fit, "tone": tone_fit})
 
 
@@ -173,12 +191,12 @@ def _best_for_slot(candidates: list[_Scored], main_colour: str | None, required:
         return next((c for c in candidates if c.item.id == forced.id), None)
     best, best_value = None, -1.0
     for c in candidates:
-        value = 0.7 * c.score + 0.3 * harmony(c.item.colour, main_colour)
+        value = EXTRA_PICK_WEIGHTS["score"] * c.score + EXTRA_PICK_WEIGHTS["harmony"] * harmony(c.item.colour, main_colour)
         if value > best_value:
             best, best_value = c, value
     if best is None:
         return None
-    if not required and best.score < 0.5:
+    if not required and best.score < OPTIONAL_SLOT_MIN_SCORE:
         return None  # optional slots are only filled when the item really suits the mood
     return best
 
@@ -206,12 +224,14 @@ def recommend(items: list[ItemView], mood_key: str, anchor_id: int | None = None
     outfits: list[Outfit] = []
     for main in mains:
         main_score = sum(s.score for s in main) / len(main)
+        if main_score < MIN_MAIN_FIT:
+            continue  # real pieces, but not a meaningful look for this mood
         main_harmony = harmony(main[0].item.colour, main[1].item.colour) if len(main) == 2 else 1.0
         main_colour = main[0].item.colour
 
         chosen: dict[str, ItemView] = {s.item.slot: s.item for s in main}
         extras: list[_Scored] = []
-        for slot, required in (("layer", False), ("shoes", True), ("jewellery", True), ("bag", False)):
+        for slot, required in EXTRA_SLOTS:
             forced = anchor if anchor is not None and anchor.slot == slot else None
             pick = _best_for_slot(by_slot.get(slot, []), main_colour, required, forced)
             if pick is not None:
@@ -219,7 +239,8 @@ def recommend(items: list[ItemView], mood_key: str, anchor_id: int | None = None
                 extras.append(pick)
 
         extras_score = sum(e.score for e in extras) / len(extras) if extras else 0.5
-        total = 0.60 * main_score + 0.25 * main_harmony + 0.15 * extras_score
+        total = (OUTFIT_WEIGHTS["main"] * main_score + OUTFIT_WEIGHTS["harmony"] * main_harmony
+                 + OUTFIT_WEIGHTS["extras"] * extras_score)
         breakdown = {
             "mood_fit": round(main_score, 2),
             "colour_harmony": round(main_harmony, 2),
@@ -229,6 +250,12 @@ def recommend(items: list[ItemView], mood_key: str, anchor_id: int | None = None
 
     outfits.sort(key=lambda o: o.score, reverse=True)
     return outfits[:limit]
+
+
+def can_build_outfit(items: list[ItemView]) -> bool:
+    """True when the pieces could make a complete outfit at all (top + bottom, or a one-piece)."""
+    slots = {i.slot for i in items}
+    return "one_piece" in slots or {"top", "bottom"} <= slots
 
 
 def _reason(mood: dict, main: list[_Scored], extras: list[_Scored]) -> str:

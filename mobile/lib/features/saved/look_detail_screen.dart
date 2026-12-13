@@ -30,9 +30,9 @@ class LookDetailScreen extends ConsumerWidget {
           if (day == null) return;
           try {
             await ref.read(plannerProvider.notifier).plan(day, look);
-            if (context.mounted) showToast(context, 'Planned for ${weekdayName(day)}');
+            if (context.mounted) showToast(context, 'Planned for ${weekdayName(day)}', aboveBottomAction: true);
           } catch (e) {
-            if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+            if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded, aboveBottomAction: true);
           }
         }),
         children: [
@@ -81,9 +81,9 @@ class LookDetailScreen extends ConsumerWidget {
               child: PillChip('Wore it today', icon: Icons.check_rounded, color: AppColors.mint, onTap: () async {
                 try {
                   await ref.read(wearLogProvider.notifier).wore(look.items);
-                  if (context.mounted) showToast(context, 'Logged for today');
+                  if (context.mounted) showToast(context, 'Logged for today', aboveBottomAction: true);
                 } catch (e) {
-                  if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                  if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded, aboveBottomAction: true);
                 }
               }),
             ),
@@ -102,7 +102,7 @@ class LookDetailScreen extends ConsumerWidget {
                 await ref.read(savedLooksProvider.notifier).remove(look);
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
-                if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded, aboveBottomAction: true);
               }
             }),
           ),

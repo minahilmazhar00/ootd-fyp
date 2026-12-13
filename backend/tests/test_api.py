@@ -169,6 +169,31 @@ def test_outfit_empty_wardrobe(client):
     assert r["outfits"] == [] and r["message"]
 
 
+def test_outfit_messages_explain_why_there_is_no_look(client):
+    upload(client, "t-shirt", "white", "neutral")
+    only_tops = client.get("/outfit?mood=chic").json()
+    assert only_tops["outfits"] == [] and "top and one bottom" in only_tops["message"]
+
+    jeans = upload(client, "jeans", "blue", "cool")
+    desi = client.get("/outfit?mood=desi").json()  # t-shirt + jeans is not a Desi look
+    assert desi["outfits"] == [] and "Desi mood" in desi["message"]
+    assert client.get("/outfit?mood=modern").json()["outfits"]  # but it is a Modern one
+    anchored = client.get(f"/outfit?mood=vintage&anchor_id={jeans['id']}").json()
+    assert anchored["outfits"] == [] and "This piece" in anchored["message"]
+    assert client.get("/recommendations?mood=desi").json() == []  # nothing invented, nothing stored
+
+
+def test_outfits_use_only_the_signed_in_users_items(client):
+    mine = {i["id"] for i in desi_wardrobe(client).values()}
+    other = signed_in("Sana", "sana@example.com")
+    for category in ("kurta", "shalwar", "khussa"):
+        NEXT_TAGS.append((category, "maroon", "warm", "lawn"))
+        other.post("/items", files={"file": ("p.jpg", jpeg(), "image/jpeg")})
+    theirs = {i["id"] for o in other.get("/outfit?mood=desi&limit=10").json()["outfits"] for i in o["items"].values()}
+    ours = {i["id"] for o in client.get("/outfit?mood=desi&limit=10").json()["outfits"] for i in o["items"].values()}
+    assert theirs and ours <= mine and not theirs & mine
+
+
 # ---------------- recommendation history + feedback ----------------
 def test_recommendations_are_stored(client):
     items = desi_wardrobe(client)

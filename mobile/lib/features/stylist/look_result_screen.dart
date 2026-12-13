@@ -16,12 +16,12 @@ import '../mannequin/mannequin_screen.dart';
 import '../shell/home_shell.dart';
 
 /// Loads StyleSense outfits, then re-ranks them with the user's learnt taste.
-final lookResultsProvider = FutureProvider.autoDispose.family<List<Look>, ({String mood, int? anchorId})>((
+final lookResultsProvider = FutureProvider.autoDispose.family<LookResults, ({String mood, int? anchorId})>((
   ref,
   args,
 ) async {
-  final looks = await ref.read(repositoryProvider).recommend(args.mood, anchorId: args.anchorId, limit: 3);
-  return ref.read(tasteProvider.notifier).personalise(looks);
+  final result = await ref.read(repositoryProvider).recommend(args.mood, anchorId: args.anchorId, limit: 3);
+  return LookResults(ref.read(tasteProvider.notifier).personalise(result.looks), message: result.message);
 });
 
 /// Screen 09: "Your look is ready!" with up to three options, the reasoning, and feedback.
@@ -65,12 +65,13 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
     if (!mounted) return;
     if (!liked && _index < count - 1) {
       _pages.nextPage(duration: AppMotion.medium, curve: AppMotion.curve);
-      showToast(context, "Noted. Here's another idea", icon: Icons.swap_horiz_rounded);
+      showToast(context, "Noted. Here's another idea", icon: Icons.swap_horiz_rounded, aboveBottomAction: true);
     } else {
       showToast(
         context,
         liked ? "Noted. I'll remember you love this" : 'Noted. I\'ll steer away from this',
         icon: liked ? Icons.favorite_rounded : Icons.thumb_down_alt_outlined,
+        aboveBottomAction: true,
       );
     }
   }
@@ -132,7 +133,7 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
         ),
       );
     } catch (e) {
-      if (mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+      if (mounted) showToast(context, '$e', icon: Icons.error_outline_rounded, aboveBottomAction: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -142,7 +143,7 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
   Widget build(BuildContext context) {
     final mood = moodByKey(widget.moodKey);
     final results = ref.watch(lookResultsProvider(_args));
-    final looks = results.value ?? [];
+    final looks = results.value?.looks ?? [];
     final current = looks.isEmpty ? null : looks[_index.clamp(0, looks.length - 1)];
 
     return Scaffold(
@@ -171,12 +172,13 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
           ...results.when(
             loading: () => [const SoftLoader(caption: 'Styling from your closet…')],
             error: (e, _) => [ErrorState(message: '$e', onRetry: () => ref.invalidate(lookResultsProvider(_args)))],
-            data: (looks) => looks.isEmpty
+            data: (result) => result.looks.isEmpty
                 ? [
                     EmptyState(
                       icon: Icons.checkroom_rounded,
                       title: 'Your closet needs a few more pieces',
-                      message: 'Add at least one top and one bottom, or a dress, so I can build a complete look.',
+                      message:
+                          result.message ?? 'Add at least one top and one bottom, or a dress, so I can build a complete look.',
                       actionLabel: 'Add a piece',
                       onAction: () =>
                           Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AddItemScreen())),
@@ -281,9 +283,9 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
                             onTap: () async {
                               try {
                                 await ref.read(wearLogProvider.notifier).wore(current.orderedItems);
-                                if (context.mounted) showToast(context, 'Logged for today. Looking good!');
+                                if (context.mounted) showToast(context, 'Logged for today. Looking good!', aboveBottomAction: true);
                               } catch (e) {
-                                if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                                if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded, aboveBottomAction: true);
                               }
                             },
                           ),

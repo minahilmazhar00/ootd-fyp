@@ -16,7 +16,7 @@ abstract interface class WardrobeRepository {
   Future<void> deleteItem(int id);
 
   /// StyleSense: complete outfits for a mood, optionally built around one piece.
-  Future<List<Look>> recommend(String moodKey, {int? anchorId, int limit = 3});
+  Future<LookResults> recommend(String moodKey, {int? anchorId, int limit = 3});
 
   /// Like (true) or pass (false) on a suggested look; stored against that suggestion.
   Future<void> lookFeedback(int recommendationId, {required bool liked});
