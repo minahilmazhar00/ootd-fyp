@@ -4,16 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/widgets/buttons.dart';
 import '../../core/widgets/layout.dart';
-import '../../core/widgets/states.dart';
 import '../../core/widgets/wardrobe_widgets.dart';
 import '../../data/models.dart';
-import '../../state/app_state.dart';
+import '../../state/session.dart';
 import '../../state/wardrobe_state.dart';
 import '../closet/add_item_screen.dart';
 import '../mannequin/mannequin_screen.dart';
 import '../planner/planner_screen.dart';
 import '../profile/profile_screen.dart';
-import '../profile/settings_screens.dart';
 import '../rediscover/rediscover_screen.dart';
 import '../saved/look_detail_screen.dart';
 import '../shell/home_shell.dart';
@@ -26,9 +24,9 @@ class HomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(settingsProvider);
     final today = DateTime.now();
-    final planned = ref.watch(plannerProvider)[PlannerNotifier.keyOf(today)];
+    final planned = ref.watch(plannerProvider).value?[PlannerNotifier.keyOf(today)];
+    final user = ref.watch(sessionProvider)?.user;
     final saved = ref.watch(savedLooksProvider).value ?? [];
     final closet = ref.watch(closetProvider);
     final underworn = ref.watch(underwornProvider).value ?? [];
@@ -40,7 +38,7 @@ class HomeScreen extends ConsumerWidget {
         children: [
           PageHeader(
             eyebrow: '${_weekdays[today.weekday - 1]} · Your style space',
-            title: 'Hello, ${settings.firstName}!',
+            title: 'Hello, ${user?.firstName ?? 'lovely'}!',
             subtitle: 'What are we wearing today?',
             trailing: Pressable(
               onTap: () => push(const ProfileScreen()),
@@ -48,12 +46,11 @@ class HomeScreen extends ConsumerWidget {
               child: CircleAvatar(
                 radius: 20,
                 backgroundColor: AppColors.mint,
-                child: Text(settings.initial, style: AppText.script(24)),
+                child: Text(user?.initial ?? 'O', style: AppText.script(24)),
               ),
             ),
           ),
           const SizedBox(height: AppSpace.xl),
-          if (settings.demoMode) DemoBanner(onTap: () => push(const PrivacySettingsScreen())),
           _HeroCard(planned: planned, latest: saved.isEmpty ? null : saved.first, closet: closet),
           const SizedBox(height: AppSpace.xl),
           const SectionTitle('Your quick picks'),
@@ -92,7 +89,7 @@ class _HeroCard extends ConsumerWidget {
     if (offline) {
       items = [];
       title = "Can't reach your closet";
-      meta = 'Your OOTD server is offline. Try again, or explore with the demo wardrobe.';
+      meta = 'Your OOTD server is offline. Check it is running, then try again.';
       onTap = null;
     } else if (look != null) {
       items = look.items;
@@ -141,10 +138,6 @@ class _HeroCard extends ConsumerWidget {
                 label: 'Try again',
                 icon: Icons.refresh_rounded,
                 onTap: () => ref.read(closetProvider.notifier).refresh(),
-              ),
-              SmallPillButton(
-                label: 'Use demo wardrobe',
-                onTap: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(demoMode: true)),
               ),
             ]),
           ),

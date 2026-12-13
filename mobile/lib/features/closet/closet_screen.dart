@@ -8,7 +8,6 @@ import '../../core/widgets/layout.dart';
 import '../../core/widgets/states.dart';
 import '../../core/widgets/wardrobe_widgets.dart';
 import '../../data/models.dart';
-import '../../state/app_state.dart';
 import '../../state/wardrobe_state.dart';
 import 'add_item_screen.dart';
 import 'item_detail_screen.dart';
@@ -123,7 +122,6 @@ class _ClosetScreenState extends ConsumerState<ClosetScreen> {
                         : const SizedBox(width: double.infinity),
                   ),
                   const SizedBox(height: AppSpace.lg),
-                  if (ref.watch(settingsProvider).demoMode) const DemoBanner(),
                 ]),
               ),
               SliverToBoxAdapter(
@@ -151,8 +149,6 @@ class _ClosetScreenState extends ConsumerState<ClosetScreen> {
                       child: ErrorState(
                         message: '$e',
                         onRetry: () => ref.read(closetProvider.notifier).refresh(),
-                        altLabel: 'Use the demo wardrobe',
-                        onAlt: () => ref.read(settingsProvider.notifier).update((s) => s.copyWith(demoMode: true)),
                       ),
                     ),
                   ),

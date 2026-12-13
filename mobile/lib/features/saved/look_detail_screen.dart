@@ -28,8 +28,12 @@ class LookDetailScreen extends ConsumerWidget {
         bottom: OotdButton.primary('Plan this look', icon: Icons.event_outlined, onPressed: () async {
           final day = await pickPlanDay(context);
           if (day == null) return;
-          await ref.read(plannerProvider.notifier).plan(day, look);
-          if (context.mounted) showToast(context, 'Planned for ${weekdayName(day)}');
+          try {
+            await ref.read(plannerProvider.notifier).plan(day, look);
+            if (context.mounted) showToast(context, 'Planned for ${weekdayName(day)}');
+          } catch (e) {
+            if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+          }
         }),
         children: [
           PageHeader(
@@ -75,8 +79,12 @@ class LookDetailScreen extends ConsumerWidget {
             const SizedBox(width: AppSpace.sm),
             Expanded(
               child: PillChip('Wore it today', icon: Icons.check_rounded, color: AppColors.mint, onTap: () async {
-                await ref.read(wearLogProvider.notifier).wore(look.items);
-                if (context.mounted) showToast(context, 'Logged for today');
+                try {
+                  await ref.read(wearLogProvider.notifier).wore(look.items);
+                  if (context.mounted) showToast(context, 'Logged for today');
+                } catch (e) {
+                  if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                }
               }),
             ),
           ]),

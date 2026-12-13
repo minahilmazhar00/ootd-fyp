@@ -6,6 +6,9 @@ Steps:
    (photos are taken on a plain background such as a bed sheet or floor).
 3. Run k-means (k=4) on the remaining pixels; the biggest cluster is the dominant colour.
 4. Map that RGB value to the nearest named colour and to a warm / cool / neutral tone.
+   Shading makes a cluster darker than the fabric really is, so the match weighs tint (Lab a, b)
+   more than lightness, and a clearly tinted colour is never called a plain grey (pale lilac,
+   mint or cream used to come out as "silver").
 """
 import colorsys
 
@@ -40,12 +43,17 @@ NAMED_COLOURS: dict[str, tuple[int, int, int]] = {
     "navy": (25, 35, 80),
     "purple": (110, 50, 140),
     "lavender": (190, 170, 225),
+    "lilac": (200, 175, 215),  # paler, greyer purple than lavender: a common pastel
     "silver": (190, 190, 195),
 }
 
 NEUTRALS = {"black", "charcoal", "white", "off-white", "grey", "beige", "silver", "navy", "denim"}
 WARM = {"brown", "maroon", "red", "pink", "peach", "orange", "mustard", "yellow", "gold", "olive", "lime"}
-COOL = {"green", "mint", "teal", "sky blue", "blue", "purple", "lavender"}
+COOL = {"green", "mint", "teal", "sky blue", "blue", "purple", "lavender", "lilac"}
+# Untinted names: never chosen for a colour with a visible tint.
+ACHROMATIC = {"black", "charcoal", "white", "grey", "silver"}
+LIGHTNESS_WEIGHT = 0.35  # lightness counts for about a third of tint when matching
+TINT_CHROMA = 6.0  # Lab chroma above which a colour counts as tinted
 
 
 def tone_of(colour_name: str | None) -> str | None:
@@ -60,14 +68,25 @@ def tone_of(colour_name: str | None) -> str | None:
     return None
 
 
+def _lab(rgb: tuple[int, int, int]) -> np.ndarray:
+    """CIE Lab with L in 0-100 and a, b centred on 0 (OpenCV stores all three as 0-255)."""
+    lightness, a, b = cv2.cvtColor(np.uint8([[rgb]]), cv2.COLOR_RGB2LAB)[0, 0].astype(float)
+    return np.array([lightness * 100 / 255, a - 128, b - 128])
+
+
+_NAMED_LAB = {name: _lab(value) for name, value in NAMED_COLOURS.items()}
+
+
 def nearest_colour_name(rgb: tuple[int, int, int]) -> str:
-    """Nearest named colour, measured in Lab space (closer to human perception than RGB)."""
-    sample = np.uint8([[rgb]])
-    sample_lab = cv2.cvtColor(sample, cv2.COLOR_RGB2LAB)[0, 0].astype(float)
+    """Nearest named colour in Lab space (close to human perception), tint weighed over lightness."""
+    sample = _lab(rgb)
+    tinted = float(np.hypot(sample[1], sample[2])) >= TINT_CHROMA
+    weights = np.array([LIGHTNESS_WEIGHT, 1.0, 1.0])
     best_name, best_dist = "grey", float("inf")
-    for name, value in NAMED_COLOURS.items():
-        lab = cv2.cvtColor(np.uint8([[value]]), cv2.COLOR_RGB2LAB)[0, 0].astype(float)
-        dist = float(np.linalg.norm(sample_lab - lab))
+    for name, lab in _NAMED_LAB.items():
+        if tinted and name in ACHROMATIC:
+            continue
+        dist = float(np.linalg.norm((sample - lab) * weights))
         if dist < best_dist:
             best_name, best_dist = name, dist
     return best_name

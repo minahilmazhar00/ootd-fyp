@@ -16,8 +16,10 @@ import '../mannequin/mannequin_screen.dart';
 import '../shell/home_shell.dart';
 
 /// Loads StyleSense outfits, then re-ranks them with the user's learnt taste.
-final lookResultsProvider =
-    FutureProvider.autoDispose.family<List<Look>, ({String mood, int? anchorId})>((ref, args) async {
+final lookResultsProvider = FutureProvider.autoDispose.family<List<Look>, ({String mood, int? anchorId})>((
+  ref,
+  args,
+) async {
   final looks = await ref.read(repositoryProvider).recommend(args.mood, anchorId: args.anchorId, limit: 3);
   return ref.read(tasteProvider.notifier).personalise(looks);
 });
@@ -51,14 +53,25 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
 
   Future<void> _react(Look look, bool liked, int count) async {
     setState(() => _feedback[_index] = liked);
+    final id = look.recommendationId;
+    if (id != null && ref.read(settingsProvider).learnFromFeedback) {
+      try {
+        await ref.read(repositoryProvider).lookFeedback(id, liked: liked);
+      } catch (_) {
+        // The like / pass still counts on this phone; only its server record is missed.
+      }
+    }
     await ref.read(tasteProvider.notifier).feedback(look, liked ? 1 : -1);
     if (!mounted) return;
     if (!liked && _index < count - 1) {
       _pages.nextPage(duration: AppMotion.medium, curve: AppMotion.curve);
       showToast(context, "Noted. Here's another idea", icon: Icons.swap_horiz_rounded);
     } else {
-      showToast(context, liked ? "Noted. I'll remember you love this" : 'Noted. I\'ll steer away from this',
-          icon: liked ? Icons.favorite_rounded : Icons.thumb_down_alt_outlined);
+      showToast(
+        context,
+        liked ? "Noted. I'll remember you love this" : 'Noted. I\'ll steer away from this',
+        icon: liked ? Icons.favorite_rounded : Icons.thumb_down_alt_outlined,
+      );
     }
   }
 
@@ -69,23 +82,30 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
       builder: (context) => Dialog(
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.xl),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Name this look', style: AppText.title),
-            const SizedBox(height: AppSpace.lg),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              style: AppText.bodyInk,
-              onSubmitted: (v) => Navigator.pop(context, v),
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppColors.imageWell,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadii.md), borderSide: BorderSide.none),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Name this look', style: AppText.title),
+              const SizedBox(height: AppSpace.lg),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                style: AppText.bodyInk,
+                onSubmitted: (v) => Navigator.pop(context, v),
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.imageWell,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpace.lg),
-            OotdButton.primary('Save to lookbook', onPressed: () => Navigator.pop(context, controller.text)),
-          ]),
+              const SizedBox(height: AppSpace.lg),
+              OotdButton.primary('Save to lookbook', onPressed: () => Navigator.pop(context, controller.text)),
+            ],
+          ),
         ),
       ),
     );
@@ -96,17 +116,21 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
       await ref.read(tasteProvider.notifier).feedback(look, 1.5); // saving is the strongest signal
       if (!mounted) return;
       setState(() => _saved.add(_index));
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Saved "${name.trim()}" to your lookbook'),
-        action: SnackBarAction(
-          label: 'View',
-          textColor: AppColors.lilac,
-          onPressed: () {
-            Navigator.of(context).popUntil((r) => r.isFirst);
-            ref.read(tabProvider.notifier).go(Tabs.saved);
-          },
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Saved "${name.trim()}" to your lookbook'),
+          persist: false, // snackbars with an action otherwise stay until dismissed
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'View',
+            textColor: AppColors.lilac,
+            onPressed: () {
+              Navigator.of(context).popUntil((r) => r.isFirst);
+              ref.read(tabProvider.notifier).go(Tabs.saved);
+            },
+          ),
         ),
-      ));
+      );
     } catch (e) {
       if (mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
     } finally {
@@ -133,8 +157,13 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
         children: [
           PageHeader(
             eyebrow: 'Styled for you',
-            title: results.isLoading ? 'Styling…' : looks.isEmpty ? 'Almost there' : 'Your look is ready!',
-            subtitle: '${mood.label} · ${widget.occasion != null ? 'For ${widget.occasion!.toLowerCase()}' : mood.tagline}'
+            title: results.isLoading
+                ? 'Styling…'
+                : looks.isEmpty
+                ? 'Almost there'
+                : 'Your look is ready!',
+            subtitle:
+                '${mood.label} · ${widget.occasion != null ? 'For ${widget.occasion!.toLowerCase()}' : mood.tagline}'
                 '${widget.anchor != null ? ' · built around ${widget.anchor!.displayName.toLowerCase()}' : ''}',
             showBack: true,
           ),
@@ -149,7 +178,8 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
                       title: 'Your closet needs a few more pieces',
                       message: 'Add at least one top and one bottom, or a dress, so I can build a complete look.',
                       actionLabel: 'Add a piece',
-                      onAction: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AddItemScreen())),
+                      onAction: () =>
+                          Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const AddItemScreen())),
                     ),
                   ]
                 : [
@@ -179,21 +209,23 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
                       const SizedBox(height: AppSpace.md),
                       SizedBox(
                         height: 96,
-                        child: Row(children: [
-                          for (final t in current.finishingTouches) ...[
-                            AspectRatio(
-                              aspectRatio: 1,
-                              child: Pressable(
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(itemId: t.id)),
+                        child: Row(
+                          children: [
+                            for (final t in current.finishingTouches) ...[
+                              AspectRatio(
+                                aspectRatio: 1,
+                                child: Pressable(
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute<void>(builder: (_) => ItemDetailScreen(itemId: t.id)),
+                                  ),
+                                  child: ItemImage(item: t, radius: AppRadii.md),
                                 ),
-                                child: ItemImage(item: t, radius: AppRadii.md),
                               ),
-                            ),
-                            const SizedBox(width: AppSpace.sm),
+                              const SizedBox(width: AppSpace.sm),
+                            ],
                           ],
-                        ]),
+                        ),
                       ),
                     ],
                     const SizedBox(height: AppSpace.xl),
@@ -203,53 +235,61 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
                     const SizedBox(height: AppSpace.lg),
                     _ScoreBars(look: current),
                     const SizedBox(height: AppSpace.xl),
-                    Row(children: [
-                      Expanded(
-                        child: PillChip(
-                          'Love it',
-                          icon: Icons.favorite_border_rounded,
-                          color: AppColors.mint,
-                          selected: _feedback[_index] == true,
-                          onTap: () => _react(current, true, looks.length),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: PillChip(
-                          'Not for me',
-                          icon: Icons.swap_horiz_rounded,
-                          color: AppColors.peach,
-                          selected: _feedback[_index] == false,
-                          onTap: () => _react(current, false, looks.length),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: AppSpace.sm),
-                    Row(children: [
-                      Expanded(
-                        child: PillChip(
-                          'Try it on',
-                          icon: Icons.accessibility_new_rounded,
-                          color: AppColors.sky,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute<void>(builder: (_) => MannequinScreen(initial: current.orderedItems)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: PillChip(
+                            'Love it',
+                            icon: Icons.favorite_border_rounded,
+                            color: AppColors.mint,
+                            selected: _feedback[_index] == true,
+                            onTap: () => _react(current, true, looks.length),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                      Expanded(
-                        child: PillChip(
-                          'Wore it today',
-                          icon: Icons.check_rounded,
-                          color: AppColors.lilac,
-                          onTap: () async {
-                            await ref.read(wearLogProvider.notifier).wore(current.orderedItems);
-                            if (context.mounted) showToast(context, 'Logged for today. Looking good!');
-                          },
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: PillChip(
+                            'Not for me',
+                            icon: Icons.swap_horiz_rounded,
+                            color: AppColors.peach,
+                            selected: _feedback[_index] == false,
+                            onTap: () => _react(current, false, looks.length),
+                          ),
                         ),
-                      ),
-                    ]),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpace.sm),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: PillChip(
+                            'Try it on',
+                            icon: Icons.accessibility_new_rounded,
+                            color: AppColors.sky,
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(builder: (_) => MannequinScreen(initial: current.orderedItems)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.sm),
+                        Expanded(
+                          child: PillChip(
+                            'Wore it today',
+                            icon: Icons.check_rounded,
+                            color: AppColors.lilac,
+                            onTap: () async {
+                              try {
+                                await ref.read(wearLogProvider.notifier).wore(current.orderedItems);
+                                if (context.mounted) showToast(context, 'Logged for today. Looking good!');
+                              } catch (e) {
+                                if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
           ),
         ],
@@ -259,7 +299,9 @@ class _LookResultScreenState extends ConsumerState<LookResultScreen> {
 
   double _collageHeight(BuildContext context, List<Look> looks) {
     final width = MediaQuery.sizeOf(context).width - AppSpace.xl * 2;
-    final maxMain = looks.map((l) => (l.mainItems.isEmpty ? l.orderedItems : l.mainItems).length).reduce((a, b) => a > b ? a : b);
+    final maxMain = looks
+        .map((l) => (l.mainItems.isEmpty ? l.orderedItems : l.mainItems).length)
+        .reduce((a, b) => a > b ? a : b);
     final rows = (maxMain / 2).ceil();
     return rows * (width / 2) + 8;
   }
@@ -273,24 +315,26 @@ class _LookPager extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
-      Text('Look ${index + 1} of $count', style: AppText.meta),
-      const SizedBox(width: AppSpace.sm),
-      for (var i = 0; i < count; i++)
-        AnimatedContainer(
-          duration: AppMotion.medium,
-          margin: const EdgeInsets.only(right: 5),
-          width: i == index ? 16 : 6,
-          height: 6,
-          decoration: BoxDecoration(
-            color: i == index ? AppColors.cocoa : AppColors.lilac,
-            borderRadius: BorderRadius.circular(AppRadii.pill),
+    return Row(
+      children: [
+        Text('Look ${index + 1} of $count', style: AppText.meta),
+        const SizedBox(width: AppSpace.sm),
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: AppMotion.medium,
+            margin: const EdgeInsets.only(right: 5),
+            width: i == index ? 16 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == index ? AppColors.cocoa : AppColors.lilac,
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
           ),
-        ),
-      const Spacer(),
-      if (personalised) const TagBadge('Picked for you', color: AppColors.lilac),
-      if (count > 1 && !personalised) Text('Swipe for more ›', style: AppText.meta),
-    ]);
+        const Spacer(),
+        if (personalised) const TagBadge('Picked for you', color: AppColors.lilac),
+        if (count > 1 && !personalised) Text('Swipe for more ›', style: AppText.meta),
+      ],
+    );
   }
 }
 
@@ -307,39 +351,48 @@ class _ScoreBars extends StatelessWidget {
     ];
     return SoftCard(
       padding: const EdgeInsets.all(AppSpace.lg),
-      child: Column(children: [
-        Row(children: [
-          Text('Match score', style: AppText.cardTitle),
-          const Spacer(),
-          Text('${(look.score * 100).round()}%', style: AppText.title.copyWith(color: AppColors.cocoa)),
-        ]),
-        const SizedBox(height: AppSpace.md),
-        for (final (label, value, colour) in rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.sm),
-            child: Row(children: [
-              SizedBox(width: 128, child: Text(label, style: AppText.meta)),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: value.clamp(0, 1)),
-                    duration: const Duration(milliseconds: 700),
-                    curve: AppMotion.curve,
-                    builder: (context, v, _) => LinearProgressIndicator(
-                      value: v,
-                      minHeight: 8,
-                      backgroundColor: AppColors.imageWell,
-                      valueColor: AlwaysStoppedAnimation(Color.lerp(colour, AppColors.cocoa, 0.35)!),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text('Match score', style: AppText.cardTitle),
+              const Spacer(),
+              Text('${(look.score * 100).round()}%', style: AppText.title.copyWith(color: AppColors.cocoa)),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          for (final (label, value, colour) in rows)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              child: Row(
+                children: [
+                  SizedBox(width: 128, child: Text(label, style: AppText.meta)),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: value.clamp(0, 1)),
+                        duration: const Duration(milliseconds: 700),
+                        curve: AppMotion.curve,
+                        builder: (context, v, _) => LinearProgressIndicator(
+                          value: v,
+                          minHeight: 8,
+                          backgroundColor: AppColors.imageWell,
+                          valueColor: AlwaysStoppedAnimation(Color.lerp(colour, AppColors.cocoa, 0.35)!),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: AppSpace.sm),
+                  SizedBox(
+                    width: 44,
+                    child: Text('${(value * 100).round()}%', style: AppText.meta, textAlign: TextAlign.right),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppSpace.sm),
-              SizedBox(width: 44, child: Text('${(value * 100).round()}%', style: AppText.meta, textAlign: TextAlign.right)),
-            ]),
-          ),
-      ]),
+            ),
+        ],
+      ),
     );
   }
 }

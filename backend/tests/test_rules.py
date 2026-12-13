@@ -4,7 +4,7 @@ Run from the backend folder:  venv\\Scripts\\python.exe -m pytest -q
 """
 import numpy as np
 
-from app.colour import dominant_colour, nearest_colour_name, tone_of
+from app.colour import NAMED_COLOURS, dominant_colour, nearest_colour_name, tone_of
 from app.stylesense import ItemView, harmony, recommend
 
 
@@ -27,6 +27,35 @@ def test_dominant_colour_ignores_plain_background():
     name, tone, _ = dominant_colour(img)
     assert name == "maroon"
     assert tone == "warm"
+
+
+def test_every_named_colour_maps_to_itself():
+    for name, rgb in NAMED_COLOURS.items():
+        assert nearest_colour_name(rgb) == name
+
+
+def test_pale_shaded_pastels_are_not_called_grey():
+    # Cluster centres measured on real photos (lit and shaded fabric averaged together).
+    assert nearest_colour_name((214, 195, 211)) == "lilac"  # pale lilac t-shirt
+    assert nearest_colour_name((137, 169, 154)) == "mint"  # mint dress in soft light
+    assert nearest_colour_name((198, 193, 179)) == "off-white"  # cream sneakers
+    assert tone_of("lilac") == "cool"
+
+
+def test_true_greys_stay_grey():
+    assert nearest_colour_name((128, 128, 128)) == "grey"
+    assert nearest_colour_name((140, 135, 128)) == "grey"  # grey under warm light
+    assert nearest_colour_name((190, 190, 196)) == "silver"
+    assert nearest_colour_name((50, 50, 55)) == "charcoal"
+
+
+def test_dominant_colour_of_shaded_pastel_garment():
+    img = np.full((200, 200, 3), 236, dtype=np.uint8)  # light background
+    img[40:160, 60:140] = (222, 204, 222)  # lit lilac fabric
+    img[100:160, 60:140] = (200, 180, 198)  # the same fabric in shadow
+    name, tone, _ = dominant_colour(img)
+    assert name == "lilac"
+    assert tone == "cool"
 
 
 # ---------- harmony ----------

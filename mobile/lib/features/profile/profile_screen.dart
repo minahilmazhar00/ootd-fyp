@@ -6,6 +6,7 @@ import '../../core/widgets/buttons.dart';
 import '../../core/widgets/layout.dart';
 import '../../data/taxonomy.dart';
 import '../../state/app_state.dart';
+import '../../state/session.dart';
 import '../../state/wardrobe_state.dart';
 import 'settings_screens.dart';
 import 'style_signature_screen.dart';
@@ -17,6 +18,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final user = ref.watch(sessionProvider)?.user;
     final taste = ref.watch(tasteProvider);
     final topMood = taste.top(taste.moods, 1).firstOrNull?.key ??
         (settings.favouriteMoods.isEmpty ? null : settings.favouriteMoods.first);
@@ -33,7 +35,7 @@ class ProfileScreen extends ConsumerWidget {
             confirmLabel: 'Sign out',
           );
           if (!ok) return;
-          await ref.read(settingsProvider.notifier).signOut();
+          await ref.read(sessionProvider.notifier).signOut();
           if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
         }),
         children: [
@@ -46,12 +48,12 @@ class ProfileScreen extends ConsumerWidget {
               CircleAvatar(
                 radius: 36,
                 backgroundColor: AppColors.mint,
-                child: Text(settings.initial, style: AppText.script(38)),
+                child: Text(user?.initial ?? 'O', style: AppText.script(38)),
               ),
               const SizedBox(width: AppSpace.lg),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(settings.userName.isEmpty ? 'My profile' : settings.userName,
+                  Text(user?.name ?? 'My profile',
                       style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 4),
                   Text(descriptor, style: AppText.meta.copyWith(fontSize: 14)),

@@ -75,7 +75,7 @@ MOODS: dict[str, dict] = {
             "t-shirt": 0.8, "blouse": 1.0, "skirt": 1.0, "dress": 1.0, "shorts": 0.8, "sweater": 0.8,
             "sneakers": 0.9, "sandals": 0.8, "earrings": 0.8, "bangles": 0.6, "ring": 0.6, "handbag": 0.7,
         },
-        "colours": {"pink", "peach", "lavender", "mint", "sky blue", "white", "yellow"},
+        "colours": {"pink", "peach", "lavender", "lilac", "mint", "sky blue", "white", "yellow"},
         "tone": None,  # mixes warm and cool pastels
     },
 }
@@ -254,3 +254,15 @@ def _reason(mood: dict, main: list[_Scored], extras: list[_Scored]) -> str:
     if extras:
         parts.append("Finished with " + ", ".join(name(e) for e in extras) + ".")
     return " ".join(parts)
+
+
+MOOD_TAG_THRESHOLD = 0.6
+
+
+def suited_moods(category: str | None, colour: str | None, tone: str | None) -> list[str]:
+    """Moods this item fits well on its own (item score >= 0.6), best first. Stored as mood_tags."""
+    if category is None:
+        return []
+    view = ItemView(0, category, colour, tone)
+    scored = [(key, item_score(view, mood).score) for key, mood in MOODS.items()]
+    return [key for key, score in sorted(scored, key=lambda s: -s[1]) if score >= MOOD_TAG_THRESHOLD]

@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../data/models.dart';
+import '../data/repository.dart';
 import '../data/taxonomy.dart';
 import 'app_state.dart';
+import 'session.dart';
 
 /// The Digital Vault: every item in the closet.
 class ClosetNotifier extends AsyncNotifier<List<Item>> {
@@ -25,33 +27,28 @@ class ClosetNotifier extends AsyncNotifier<List<Item>> {
     return item;
   }
 
+  /// Saves only what changed: a new name and/or corrected tags.
   Future<Item> edit(Item item, {String? name, String? category, String? colour, String? material}) async {
-    final repo = ref.read(repositoryProvider);
-    var updated = item;
-    if (category != item.category || colour != item.colour || material != item.material) {
-      updated = await repo.updateItem(
-        item.id,
-        category: category != item.category ? category : null,
-        colour: colour != item.colour ? colour : null,
-        material: material != item.material ? material : null,
-      );
-    }
-    if (name != null) {
-      await ref.read(storeProvider).setItemName(item.id, name);
-      updated = updated.copyWith(name: name);
-      if (repo.isDemo) await _persistDemoName(updated);
-    }
+    final changedName = name != null && name != item.name ? name : null;
+    final changedCategory = category != item.category ? category : null;
+    final changedColour = colour != item.colour ? colour : null;
+    final changedMaterial = material != item.material ? material : null;
+    if ([changedName, changedCategory, changedColour, changedMaterial].every((v) => v == null)) return item;
+    final updated = await ref.read(repositoryProvider).updateItem(
+          item.id,
+          name: changedName,
+          category: changedCategory,
+          colour: changedColour,
+          material: changedMaterial,
+        );
     _replace(updated);
     return updated;
   }
 
-  Future<void> _persistDemoName(Item item) async {
-    final store = ref.read(storeProvider);
-    final raw = store.readJson<List<dynamic>>('demo_items');
-    final items = raw == null
-        ? state.value ?? []
-        : raw.map((e) => Item.fromLocalJson(e as Map<String, dynamic>)).toList();
-    await store.writeJson('demo_items', [for (final i in items) i.id == item.id ? item : i].map((i) => i.toJson()).toList());
+  /// Puts fresher copies of items (e.g. after logging a wear) into the closet.
+  void applyItems(List<Item> fresh) {
+    final byId = {for (final i in fresh) i.id: i};
+    state = AsyncData([for (final i in state.value ?? <Item>[]) byId[i.id] ?? i]);
   }
 
   Future<void> remove(Item item) async {
@@ -88,21 +85,24 @@ class SavedLooksNotifier extends AsyncNotifier<List<SavedLook>> {
 
 final savedLooksProvider = AsyncNotifierProvider<SavedLooksNotifier, List<SavedLook>>(SavedLooksNotifier.new);
 
-/// When each item was last worn (for "Rediscover": pieces not worn in 21 days).
+/// When each item was last worn (stored as wear events on the server; drives "Rediscover").
 class WearLogNotifier extends Notifier<Map<int, DateTime>> {
-  static const _key = 'wear_log';
   static const underwornDays = 21;
 
   @override
   Map<int, DateTime> build() {
-    final raw = ref.read(storeProvider).readJson<Map<String, dynamic>>(_key) ?? {};
-    return raw.map((k, v) => MapEntry(int.parse(k), DateTime.parse(v as String)));
+    final items = ref.watch(closetProvider).value ?? [];
+    return {for (final i in items) if (i.lastWorn != null) i.id: i.lastWorn!};
   }
 
-  Future<void> wore(Iterable<Item> items, [DateTime? when]) async {
-    final date = when ?? DateTime.now();
-    state = {...state, for (final i in items) i.id: date};
-    await ref.read(storeProvider).writeJson(_key, state.map((k, v) => MapEntry('$k', v.toIso8601String())));
+  Future<void> wore(Iterable<Item> items) async {
+    final updated = await ref.read(repositoryProvider).wore(items.map((i) => i.id).toSet().toList());
+    ref.read(closetProvider.notifier).applyItems(updated);
+  }
+
+  Future<void> clear() async {
+    await ref.read(repositoryProvider).clearWearLog();
+    await ref.read(closetProvider.notifier).refresh();
   }
 
   /// Days since an item was last worn (or added, if never worn).
@@ -164,14 +164,15 @@ class TasteProfile {
       (table.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value))).take(n).toList();
 }
 
+/// The learnt taste lives on the account (users.taste), so it follows the user between devices.
 class TasteNotifier extends Notifier<TasteProfile> {
-  static const _key = 'taste_profile';
-
   @override
   TasteProfile build() {
-    final j = ref.read(storeProvider).readJson<Map<String, dynamic>>(_key);
-    return j == null ? const TasteProfile() : TasteProfile.fromJson(j);
+    final j = ref.watch(sessionProvider.select((s) => s?.user.taste));
+    return j == null || j.isEmpty ? const TasteProfile() : TasteProfile.fromJson(j);
   }
+
+  Future<void> _persist() => ref.read(sessionProvider.notifier).saveProfile(taste: state.toJson());
 
   Future<void> feedback(Look look, double weight) async {
     if (!ref.read(settingsProvider).learnFromFeedback) return;
@@ -190,12 +191,16 @@ class TasteNotifier extends Notifier<TasteProfile> {
       moods: bump(state.moods, [look.moodKey], 0.3 * weight),
       interactions: state.interactions + 1,
     );
-    await ref.read(storeProvider).writeJson(_key, state.toJson());
+    try {
+      await _persist();
+    } catch (_) {
+      // Learning still applies for this session; it is saved with the next successful change.
+    }
   }
 
   Future<void> reset() async {
     state = const TasteProfile();
-    await ref.read(storeProvider).writeJson(_key, null);
+    await _persist();
   }
 
   /// Re-rank StyleSense results with the learnt taste + explicit colour preferences.
@@ -217,33 +222,35 @@ class TasteNotifier extends Notifier<TasteProfile> {
 
 final tasteProvider = NotifierProvider<TasteNotifier, TasteProfile>(TasteNotifier.new);
 
-/// Outfit planner: one look per day, keyed by yyyy-mm-dd.
-class PlannerNotifier extends Notifier<Map<String, SavedLook>> {
-  static const _key = 'planner';
+/// Outfit planner for the current Monday-Sunday week, keyed by yyyy-mm-dd (stored on the server).
+class PlannerNotifier extends AsyncNotifier<Map<String, SavedLook>> {
+  static String keyOf(DateTime d) => dayKey(d);
 
-  static String keyOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  static (DateTime, DateTime) thisWeek() {
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day).subtract(Duration(days: now.weekday - 1));
+    return (monday, monday.add(const Duration(days: 6)));
+  }
 
   @override
-  Map<String, SavedLook> build() {
-    final raw = ref.read(storeProvider).readJson<Map<String, dynamic>>(_key) ?? {};
-    return raw.map((k, v) => MapEntry(k, SavedLook.fromLocalJson(v as Map<String, dynamic>)));
+  Future<Map<String, SavedLook>> build() {
+    ref.watch(savedLooksProvider.select((v) => v.value?.length)); // a deleted look also leaves the plan
+    final (start, end) = thisWeek();
+    return ref.watch(repositoryProvider).plans(start, end);
   }
 
   Future<void> plan(DateTime day, SavedLook look) async {
-    state = {...state, keyOf(day): look};
-    await _persist();
+    await ref.read(repositoryProvider).plan(day, look);
+    state = AsyncData({...?state.value, keyOf(day): look});
   }
 
   Future<void> clear(DateTime day) async {
-    state = {...state}..remove(keyOf(day));
-    await _persist();
+    await ref.read(repositoryProvider).clearPlan(day);
+    state = AsyncData({...?state.value}..remove(keyOf(day)));
   }
-
-  Future<void> _persist() =>
-      ref.read(storeProvider).writeJson(_key, state.map((k, v) => MapEntry(k, v.toJson())));
 }
 
-final plannerProvider = NotifierProvider<PlannerNotifier, Map<String, SavedLook>>(PlannerNotifier.new);
+final plannerProvider = AsyncNotifierProvider<PlannerNotifier, Map<String, SavedLook>>(PlannerNotifier.new);
 
 /// Helpers for item grouping in pickers.
 List<Item> itemsInSlot(List<Item> items, String slot) => items.where((i) => i.slot == slot).toList();

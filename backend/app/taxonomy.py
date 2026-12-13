@@ -59,3 +59,32 @@ def slot_of(category: str | None) -> str | None:
         return None
     info = CATEGORIES.get(category)
     return info["slot"] if info else None
+
+
+# Materials the tagger can detect. Each material lists the slots it makes sense for, so a ring is
+# never called "denim" and a kurta is never called "metal".
+_GARMENT = {"top", "bottom", "one_piece", "layer"}
+MATERIALS: dict[str, dict] = {
+    "cotton":    {"slots": _GARMENT, "prompts": ["a garment made of plain cotton fabric"]},
+    "lawn":      {"slots": _GARMENT, "prompts": ["a garment made of light printed lawn fabric"]},
+    "chiffon":   {"slots": _GARMENT, "prompts": ["a garment made of sheer chiffon fabric"]},
+    "silk":      {"slots": _GARMENT, "prompts": ["a garment made of shiny silk or satin fabric"]},
+    "denim":     {"slots": _GARMENT, "prompts": ["a garment made of denim fabric"]},
+    "wool":      {"slots": _GARMENT, "prompts": ["a garment made of knitted wool"]},
+    "linen":     {"slots": _GARMENT, "prompts": ["a garment made of linen fabric"]},
+    "velvet":    {"slots": _GARMENT, "prompts": ["a garment made of velvet fabric"]},
+    "khaddar":   {"slots": _GARMENT, "prompts": ["a garment made of thick handwoven khaddar fabric"]},
+    "polyester": {"slots": _GARMENT, "prompts": ["a garment made of synthetic polyester fabric"]},
+    "leather":   {"slots": {"layer", "shoes", "bag"}, "prompts": ["an item made of leather"]},
+    "canvas":    {"slots": {"shoes", "bag"}, "prompts": ["an item made of canvas fabric"]},
+    "rubber":    {"slots": {"shoes"}, "prompts": ["shoes made of rubber or plastic"]},
+    "embroidered fabric": {"slots": {"shoes", "bag"}, "prompts": ["an item made of embroidered fabric"]},
+    "metal":     {"slots": {"jewellery"}, "prompts": ["jewellery made of metal"]},
+    "glass":     {"slots": {"jewellery"}, "prompts": ["jewellery made of glass"]},
+    "beads":     {"slots": {"jewellery"}, "prompts": ["jewellery made of beads or pearls"]},
+    "stone":     {"slots": {"jewellery"}, "prompts": ["jewellery with gemstones"]},
+}
+
+
+def materials_for(slot: str | None) -> list[str]:
+    return [name for name, info in MATERIALS.items() if slot in info["slots"]]

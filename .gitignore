@@ -14,3 +14,6 @@ Thumbs.db
 # AI model weights (download with scripts/download_model.py)
 backend/models/
 backend/evaluation_results.csv
+backend/evaluation_metrics.csv
+backend/outbox/
+backend/backups/

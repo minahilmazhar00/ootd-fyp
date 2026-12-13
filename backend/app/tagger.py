@@ -5,6 +5,9 @@ fashion images (https://huggingface.co/Marqo/marqo-fashionSigLIP). Each category
 one or more text prompts (see taxonomy.py). The photo and the prompts are embedded in the same
 vector space and the category whose prompts are most similar to the photo wins. No training needed.
 
+Material: the same model, zero-shot, choosing only among materials that fit the item's slot
+(e.g. metal/glass/beads for jewellery, cotton/lawn/chiffon/... for clothes).
+
 Colour: OpenCV k-means (see colour.py).
 
 The model (~813 MB) must first be downloaded into backend/models/ with:
@@ -23,7 +26,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .colour import dominant_colour
-from .taxonomy import CATEGORIES
+from .taxonomy import CATEGORIES, MATERIALS, materials_for, slot_of
 
 log = logging.getLogger("ootd.tagger")
 
@@ -40,6 +43,7 @@ class Tags:
     colour: str | None
     tone: str | None
     top3: list[tuple[str, float]]  # best three categories with probabilities
+    material: str | None = None
 
 
 class Tagger:
@@ -50,6 +54,8 @@ class Tagger:
         self._preprocess = None
         self._category_names: list[str] = []
         self._text_features = None
+        self._material_names: list[str] = []
+        self._material_features = None
         self._loading = False
         self._failed_at = 0.0
         self.error: str | None = None
@@ -87,20 +93,26 @@ class Tagger:
             tokenizer = open_clip.get_tokenizer(MODEL_NAME)
             model.eval()
 
-            names, features = [], []
-            with torch.no_grad():
-                for name, info in CATEGORIES.items():
-                    tokens = tokenizer(info["prompts"])
-                    emb = model.encode_text(tokens, normalize=True)
-                    # Average the prompts of one category into a single vector.
-                    mean = emb.mean(dim=0)
-                    features.append(mean / mean.norm())
-                    names.append(name)
+            def encode(groups: dict[str, dict]):
+                """One averaged, normalised text vector per name (from its prompts)."""
+                names, vectors = [], []
+                with torch.no_grad():
+                    for name, info in groups.items():
+                        emb = model.encode_text(tokenizer(info["prompts"]), normalize=True)
+                        mean = emb.mean(dim=0)
+                        vectors.append(mean / mean.norm())
+                        names.append(name)
+                return names, torch.stack(vectors)
+
+            names, features = encode(CATEGORIES)
+            material_names, material_features = encode(MATERIALS)
             self._model = model
             self._preprocess = preprocess
             self._category_names = names
-            self._text_features = torch.stack(features)
-            log.info("Tagger ready (%d categories).", len(names))
+            self._text_features = features
+            self._material_names = material_names
+            self._material_features = material_features
+            log.info("Tagger ready (%d categories, %d materials).", len(names), len(material_names))
         except Exception as exc:  # keep the API working even if the model cannot load
             self.error = f"{type(exc).__name__}: {exc}"
             self._failed_at = time.monotonic()
@@ -119,17 +131,29 @@ class Tagger:
         return self.ready
 
     # ---------- tagging ----------
-    def classify(self, image: Image.Image) -> list[tuple[str, float]]:
-        """All categories sorted by probability (needs the model)."""
+    def _embed(self, image: Image.Image):
         import torch
 
         with self._lock, torch.no_grad():
-            pixel_values = self._preprocess(image).unsqueeze(0)
-            img_features = self._model.encode_image(pixel_values, normalize=True)
-            logits = 100.0 * img_features @ self._text_features.T
-            probs = logits.softmax(dim=-1)[0].tolist()
-        ranked = sorted(zip(self._category_names, probs), key=lambda p: p[1], reverse=True)
-        return ranked
+            return self._model.encode_image(self._preprocess(image).unsqueeze(0), normalize=True)
+
+    @staticmethod
+    def _rank(img_features, names, text_features) -> list[tuple[str, float]]:
+        probs = (100.0 * img_features @ text_features.T).softmax(dim=-1)[0].tolist()
+        return sorted(zip(names, probs), key=lambda p: p[1], reverse=True)
+
+    def classify(self, image: Image.Image) -> list[tuple[str, float]]:
+        """All categories sorted by probability (needs the model)."""
+        return self._rank(self._embed(image), self._category_names, self._text_features)
+
+    def material_of(self, img_features, category: str | None) -> str | None:
+        """Most likely material among those that fit the category's slot."""
+        allowed = set(materials_for(slot_of(category)))
+        if not allowed:
+            return None
+        idx = [i for i, n in enumerate(self._material_names) if n in allowed]
+        ranked = self._rank(img_features, [self._material_names[i] for i in idx], self._material_features[idx])
+        return ranked[0][0]
 
     def tag(self, image_bytes: bytes, wait_seconds: float = 120) -> Tags:
         image = Image.open(io.BytesIO(image_bytes))
@@ -137,13 +161,15 @@ class Tagger:
 
         colour, tone, _ = dominant_colour(np.array(image))
 
-        category, confidence, top3 = None, None, []
+        category, confidence, top3, material = None, None, [], None
         self.retry_if_failed()
         if self.wait_until_loaded(wait_seconds):
-            ranked = self.classify(image)
+            features = self._embed(image)
+            ranked = self._rank(features, self._category_names, self._text_features)
             category, confidence = ranked[0]
             top3 = [(n, round(p, 3)) for n, p in ranked[:3]]
-        return Tags(category, round(confidence, 3) if confidence else None, colour, tone, top3)
+            material = self.material_of(features, category)
+        return Tags(category, round(confidence, 3) if confidence else None, colour, tone, top3, material)
 
 
 tagger = Tagger()

@@ -7,13 +7,18 @@ import 'features/auth/sign_in_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/shell/home_shell.dart';
 import 'state/app_state.dart';
+import 'state/session.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  final token = await const TokenVault().read(); // login token from the OS keystore
   runApp(ProviderScope(
     retry: (_, _) => null, // show errors straight away; screens offer their own retry
-    overrides: [prefsProvider.overrideWithValue(prefs)],
+    overrides: [
+      prefsProvider.overrideWithValue(prefs),
+      initialTokenProvider.overrideWithValue(token),
+    ],
     child: const OotdApp(),
   ));
 }
@@ -32,18 +37,19 @@ class OotdApp extends StatelessWidget {
   }
 }
 
-/// Onboarding -> sign in -> the app.
+/// Onboarding -> sign in -> the app. Without a valid session only the sign-in screens are reachable.
 class RootGate extends ConsumerWidget {
   const RootGate({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
+    final signedIn = ref.watch(sessionProvider) != null;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 350),
       child: !s.onboarded
           ? const OnboardingScreen(key: ValueKey('onboarding'))
-          : !s.signedIn
+          : !signedIn
               ? const SignInScreen(key: ValueKey('signin'))
               : const HomeShell(key: ValueKey('home')),
     );

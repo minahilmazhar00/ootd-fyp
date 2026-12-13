@@ -162,8 +162,12 @@ class ItemDetailScreen extends ConsumerWidget {
                 label: 'Wore it today',
                 color: AppColors.lilac,
                 onTap: () async {
-                  await ref.read(wearLogProvider.notifier).wore([item]);
-                  if (context.mounted) showToast(context, 'Logged. Nice choice!');
+                  try {
+                    await ref.read(wearLogProvider.notifier).wore([item]);
+                    if (context.mounted) showToast(context, 'Logged. Nice choice!');
+                  } catch (e) {
+                    if (context.mounted) showToast(context, '$e', icon: Icons.error_outline_rounded);
+                  }
                 },
               ),
             ]),

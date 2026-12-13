@@ -5,10 +5,10 @@ sealed class ImageRef {
   const ImageRef();
   Map<String, dynamic> toJson();
   static ImageRef fromJson(Map<String, dynamic> j) => switch (j['type']) {
-        'asset' => AssetImageRef(j['path'] as String),
-        'file' => FileImageRef(j['path'] as String),
-        _ => NetworkImageRef(j['path'] as String),
-      };
+    'asset' => AssetImageRef(j['path'] as String),
+    'file' => FileImageRef(j['path'] as String),
+    _ => NetworkImageRef(j['path'] as String),
+  };
 }
 
 class NetworkImageRef extends ImageRef {
@@ -51,6 +51,7 @@ class Item {
   final String? material;
   final List<String> moodTags;
   final List<CategoryGuess> alternatives;
+  final DateTime? lastWorn; // from the wear log; drives Rediscover
   final DateTime createdAt;
 
   const Item({
@@ -65,6 +66,7 @@ class Item {
     this.material,
     this.moodTags = const [],
     this.alternatives = const [],
+    this.lastWorn,
   });
 
   String? get slot => slotOf(category);
@@ -78,10 +80,7 @@ class Item {
 
   /// "Denim · Blue" style meta line from the closet card.
   String get meta {
-    final parts = [
-      if (slot != null) slotLabel(slot!),
-      if (colour != null) capitalise(colour!),
-    ];
+    final parts = [if (slot != null) slotLabel(slot!), if (colour != null) capitalise(colour!)];
     return parts.isEmpty ? 'Not tagged yet' : parts.join(' · ');
   }
 
@@ -95,64 +94,69 @@ class Item {
     String? tone,
     String? material,
     List<String>? moodTags,
-  }) =>
-      Item(
-        id: id,
-        image: image,
-        createdAt: createdAt,
-        name: name ?? this.name,
-        category: category ?? this.category,
-        confidence: confidence ?? this.confidence,
-        colour: colour ?? this.colour,
-        tone: tone ?? this.tone,
-        material: material ?? this.material,
-        moodTags: moodTags ?? this.moodTags,
-        alternatives: alternatives,
-      );
+    DateTime? lastWorn,
+    bool clearLastWorn = false,
+  }) => Item(
+    id: id,
+    image: image,
+    createdAt: createdAt,
+    name: name ?? this.name,
+    category: category ?? this.category,
+    confidence: confidence ?? this.confidence,
+    colour: colour ?? this.colour,
+    tone: tone ?? this.tone,
+    material: material ?? this.material,
+    moodTags: moodTags ?? this.moodTags,
+    alternatives: alternatives,
+    lastWorn: clearLastWorn ? null : lastWorn ?? this.lastWorn,
+  );
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'image': image.toJson(),
-        'category': category,
-        'confidence': confidence,
-        'colour': colour,
-        'tone': tone,
-        'material': material,
-        'mood_tags': moodTags,
-        'created_at': createdAt.toIso8601String(),
-      };
+    'id': id,
+    'name': name,
+    'image': image.toJson(),
+    'category': category,
+    'confidence': confidence,
+    'colour': colour,
+    'tone': tone,
+    'material': material,
+    'mood_tags': moodTags,
+    'last_worn': lastWorn?.toIso8601String(),
+    'created_at': createdAt.toIso8601String(),
+  };
 
   factory Item.fromLocalJson(Map<String, dynamic> j) => Item(
-        id: j['id'] as int,
-        name: j['name'] as String?,
-        image: ImageRef.fromJson(j['image'] as Map<String, dynamic>),
-        category: j['category'] as String?,
-        confidence: (j['confidence'] as num?)?.toDouble(),
-        colour: j['colour'] as String?,
-        tone: j['tone'] as String?,
-        material: j['material'] as String?,
-        moodTags: (j['mood_tags'] as List<dynamic>? ?? []).cast<String>(),
-        createdAt: DateTime.parse(j['created_at'] as String),
-      );
+    id: j['id'] as int,
+    name: j['name'] as String?,
+    image: ImageRef.fromJson(j['image'] as Map<String, dynamic>),
+    category: j['category'] as String?,
+    confidence: (j['confidence'] as num?)?.toDouble(),
+    colour: j['colour'] as String?,
+    tone: j['tone'] as String?,
+    material: j['material'] as String?,
+    moodTags: (j['mood_tags'] as List<dynamic>? ?? []).cast<String>(),
+    lastWorn: DateTime.tryParse(j['last_worn'] as String? ?? ''),
+    createdAt: DateTime.parse(j['created_at'] as String),
+  );
 
   /// Parses an item from the FastAPI backend.
-  factory Item.fromApi(Map<String, dynamic> j, String baseUrl, {String? name}) => Item(
-        id: j['id'] as int,
-        name: name,
-        image: NetworkImageRef('$baseUrl${j['image_url']}'),
-        category: j['category'] as String?,
-        confidence: (j['confidence'] as num?)?.toDouble(),
-        colour: j['colour'] as String?,
-        tone: j['tone'] as String?,
-        material: j['material'] as String?,
-        moodTags: (j['mood_tags'] as List<dynamic>? ?? []).cast<String>(),
-        alternatives: (j['alternatives'] as List<dynamic>? ?? [])
-            .map((a) => a as Map<String, dynamic>)
-            .map((a) => CategoryGuess(a['category'] as String, (a['probability'] as num).toDouble()))
-            .toList(),
-        createdAt: DateTime.tryParse(j['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
-      );
+  factory Item.fromApi(Map<String, dynamic> j, String baseUrl) => Item(
+    id: j['id'] as int,
+    name: j['name'] as String?,
+    lastWorn: DateTime.tryParse(j['last_worn'] as String? ?? ''),
+    image: NetworkImageRef('$baseUrl${j['image_url']}'),
+    category: j['category'] as String?,
+    confidence: (j['confidence'] as num?)?.toDouble(),
+    colour: j['colour'] as String?,
+    tone: j['tone'] as String?,
+    material: j['material'] as String?,
+    moodTags: (j['mood_tags'] as List<dynamic>? ?? []).cast<String>(),
+    alternatives: (j['alternatives'] as List<dynamic>? ?? [])
+        .map((a) => a as Map<String, dynamic>)
+        .map((a) => CategoryGuess(a['category'] as String, (a['probability'] as num).toDouble()))
+        .toList(),
+    createdAt: DateTime.tryParse(j['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+  );
 }
 
 /// A complete outfit suggested by StyleSense.
@@ -163,6 +167,7 @@ class Look {
   final String reason;
   final String moodKey;
   final bool personalised; // re-ranked using the user's feedback history
+  final int? recommendationId; // server id of this suggestion; null for looks built on the phone
 
   const Look({
     required this.items,
@@ -171,25 +176,27 @@ class Look {
     required this.reason,
     required this.moodKey,
     this.personalised = false,
+    this.recommendationId,
   });
 
   /// Main pieces (top/bottom/one-piece/layer) first, then shoes and accessories.
   List<Item> get orderedItems => [
-        for (final s in slotOrder)
-          if (items[s] != null) items[s]!,
-      ];
+    for (final s in slotOrder)
+      if (items[s] != null) items[s]!,
+  ];
 
   List<Item> get mainItems => orderedItems.where((i) => mainSlots.contains(i.slot)).toList();
   List<Item> get finishingTouches => orderedItems.where((i) => !mainSlots.contains(i.slot)).toList();
 
   Look copyWith({double? score, bool? personalised}) => Look(
-        items: items,
-        score: score ?? this.score,
-        breakdown: breakdown,
-        reason: reason,
-        moodKey: moodKey,
-        personalised: personalised ?? this.personalised,
-      );
+    items: items,
+    score: score ?? this.score,
+    breakdown: breakdown,
+    reason: reason,
+    moodKey: moodKey,
+    personalised: personalised ?? this.personalised,
+    recommendationId: recommendationId,
+  );
 }
 
 /// A look the user saved to their lookbook.
@@ -213,24 +220,24 @@ class SavedLook {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'mood': moodKey,
-        'items': items.map((i) => i.toJson()).toList(),
-        'score': score,
-        'reason': reason,
-        'saved_at': savedAt.toIso8601String(),
-      };
+    'id': id,
+    'name': name,
+    'mood': moodKey,
+    'items': items.map((i) => i.toJson()).toList(),
+    'score': score,
+    'reason': reason,
+    'saved_at': savedAt.toIso8601String(),
+  };
 
   factory SavedLook.fromLocalJson(Map<String, dynamic> j) => SavedLook(
-        id: j['id'] as int,
-        name: j['name'] as String,
-        moodKey: j['mood'] as String,
-        items: (j['items'] as List<dynamic>).map((e) => Item.fromLocalJson(e as Map<String, dynamic>)).toList(),
-        score: (j['score'] as num?)?.toDouble(),
-        reason: j['reason'] as String?,
-        savedAt: DateTime.parse(j['saved_at'] as String),
-      );
+    id: j['id'] as int,
+    name: j['name'] as String,
+    moodKey: j['mood'] as String,
+    items: (j['items'] as List<dynamic>).map((e) => Item.fromLocalJson(e as Map<String, dynamic>)).toList(),
+    score: (j['score'] as num?)?.toDouble(),
+    reason: j['reason'] as String?,
+    savedAt: DateTime.parse(j['saved_at'] as String),
+  );
 }
 
 String capitalise(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
